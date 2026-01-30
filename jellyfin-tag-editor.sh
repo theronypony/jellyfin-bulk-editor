@@ -72,10 +72,16 @@ get_views() {
   curl -fsSL "${auth_headers[@]}" "$(url_join "$SERVER" "Users/$USER_ID/Views")"
 }
 list_items_page() {
-  local library_id="$1" start="$2" include_types="$3"
+  local library_id="$1" start="$2" include_types="$3" library_type="$4"
   local base; base=$(url_join "$SERVER" "Users/$USER_ID/Items")
-  local url="${base}?ParentId=$(urlenc "$library_id")&Recursive=true&StartIndex=${start}&Limit=${PAGE_SIZE}&Fields=Tags,Name,Type,SeriesId,SeriesName&EnableTotalRecordCount=true"
+  local url=""
+  if [[ "$library_type" == "livetv" ]]; then
+    url="${base}?Id=$(urlenc "$library_id")&Recursive=true&StartIndex=${start}&Limit=${PAGE_SIZE}&Fields=Tags,Name,Type,SeriesId,SeriesName&EnableTotalRecordCount=true"
+  else
+    url="${base}?ParentId=$(urlenc "$library_id")&Recursive=true&StartIndex=${start}&Limit=${PAGE_SIZE}&Fields=Tags,Name,Type,SeriesId,SeriesName&EnableTotalRecordCount=true"
+  fi
   [[ -n "$include_types" ]] && url="${url}&IncludeItemTypes=$(urlenc "$include_types")"
+
   curl -fsSL "${auth_headers[@]}" "$url"
 }
 get_item_full() {
@@ -166,13 +172,15 @@ total=-1
 INCLUDE_TYPES=""
 if [[ "$TARGET_SERIES_ONLY" == "true" ]]; then
   INCLUDE_TYPES="Series"
+elif [[ "$LIBRARY_TYPE" == "livetv" ]]; then
+  INCLUDE_TYPES="TvChannel"
 fi
 
 echo
 echo "Scanning \"$LIBRARY_NAME\" (this just collects targets)…"
 
 while :; do
-  page=$(list_items_page "$LIBRARY_ID" "$start" "$INCLUDE_TYPES") || die "Failed to list items."
+  page=$(list_items_page "$LIBRARY_ID" "$start" "$INCLUDE_TYPES" "$LIBRARY_TYPE") || die "Failed to list items."
   count=$(echo "$page" | jq -r '.Items | length')
   [[ "$total" -lt 0 ]] && total=$(echo "$page" | jq -r '.TotalRecordCount // -1')
   [[ "$count" -eq 0 ]] && break
